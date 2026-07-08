@@ -36,10 +36,7 @@
   var LS_KEY = 'primavera_universal_planner';
   var _idCounter = 1;
   var _tableCounter = 0;
-  
-  var _supabase = null;
-  var SB_URL_KEY = 'primavera_supabase_url';
-  var SB_ANON_KEY = 'primavera_supabase_key';
+
 
   // ══════════════════════════════════════════════════════════
   // UTILITY
@@ -1475,65 +1472,7 @@
     if (hEl) hEl.value = AppState.terrain.h;
   }
 
-  // ══════════════════════════════════════════════════════════
-  // SUPABASE INTEGRATION
-  // ══════════════════════════════════════════════════════════
-  function _initSupabase() {
-    var statusLbl = document.getElementById('db-status-lbl');
-    var layoutsGroup = document.getElementById('supabase-layouts-group');
-    var urlInp = document.getElementById('db-url');
-    var keyInp = document.getElementById('db-key');
 
-    // First try fetching config.json
-    fetch('config.json')
-      .then(function (res) { return res.json(); })
-      .then(function (cfg) {
-        if (cfg.supabaseUrl && cfg.supabaseKey) {
-          localStorage.setItem(SB_URL_KEY, cfg.supabaseUrl);
-          localStorage.setItem(SB_ANON_KEY, cfg.supabaseKey);
-          console.log('[Supabase] Configured automatically from config.json');
-        }
-        _connectSupabase();
-      })
-      .catch(function () {
-        // Fallback to localStorage if config.json fails or isn't present
-        _connectSupabase();
-      });
-
-    function _connectSupabase() {
-      var url = localStorage.getItem(SB_URL_KEY);
-      var key = localStorage.getItem(SB_ANON_KEY);
-
-      if (urlInp && url) urlInp.value = url;
-      if (keyInp && key) keyInp.value = key;
-
-      if (url && key && typeof supabase !== 'undefined') {
-        try {
-          _supabase = supabase.createClient(url, key);
-          if (statusLbl) {
-            statusLbl.textContent = 'Conectado';
-            statusLbl.style.color = 'var(--success)';
-          }
-          if (layoutsGroup) layoutsGroup.style.display = 'block';
-          _fetchSupabaseLayouts();
-        } catch (e) {
-          console.error('[Supabase] Init error:', e);
-          _supabase = null;
-          if (statusLbl) {
-            statusLbl.textContent = 'Error';
-            statusLbl.style.color = 'var(--danger)';
-          }
-        }
-      } else {
-        _supabase = null;
-        if (statusLbl) {
-          statusLbl.textContent = 'Desconectado';
-          statusLbl.style.color = 'var(--danger)';
-        }
-        if (layoutsGroup) layoutsGroup.style.display = 'none';
-      }
-    }
-  }
 
   // ══════════════════════════════════════════════════════════
   // LOCAL SERVER FILE API (layouts/ folder)
@@ -1644,199 +1583,7 @@
     }
   }
 
-  function _wireSupabaseUI() {
-    var btnSave = document.getElementById('btn-db-save');
-    var btnTest = document.getElementById('btn-db-test');
-    var btnClear = document.getElementById('btn-db-clear');
-    var btnLoad = document.getElementById('btn-db-load');
 
-    if (btnSave) {
-      btnSave.onclick = function () {
-        var urlInp = document.getElementById('db-url');
-        var keyInp = document.getElementById('db-key');
-        var url = (urlInp ? urlInp.value : '').trim();
-        var key = (keyInp ? keyInp.value : '').trim();
-        if (!url || !key) {
-          showToast('Por favor ingresa la URL y la clave anon.', 'error');
-          return;
-        }
-        
-        showToast('Validando conexión...', 'info');
-        _testSupabaseConnection(url, key, function (ok, errMsg) {
-          if (ok) {
-            localStorage.setItem(SB_URL_KEY, url);
-            localStorage.setItem(SB_ANON_KEY, key);
-            _initSupabase();
-            showToast('Conexión exitosa y configurada.', 'success');
-          } else {
-            showToast('Error de conexión: ' + errMsg, 'error');
-          }
-        });
-      };
-    }
-
-    if (btnTest) {
-      btnTest.onclick = function () {
-        var urlInp = document.getElementById('db-url');
-        var keyInp = document.getElementById('db-key');
-        var url = (urlInp ? urlInp.value : '').trim();
-        var key = (keyInp ? keyInp.value : '').trim();
-        if (!url || !key) {
-          showToast('Ingresa credenciales para probar.', 'warning');
-          return;
-        }
-        showToast('Probando conexión...', 'info');
-        _testSupabaseConnection(url, key, function (ok, errMsg) {
-          if (ok) {
-            showToast('Conexión exitosa.', 'success');
-          } else {
-            showToast('Fallo: ' + errMsg, 'error');
-          }
-        });
-      };
-    }
-
-    if (btnClear) {
-      btnClear.onclick = function () {
-        localStorage.removeItem(SB_URL_KEY);
-        localStorage.removeItem(SB_ANON_KEY);
-        var urlInp = document.getElementById('db-url');
-        var keyInp = document.getElementById('db-key');
-        if (urlInp) urlInp.value = '';
-        if (keyInp) keyInp.value = '';
-        _initSupabase();
-        showToast('Desconectado de Supabase.', 'warning');
-      };
-    }
-
-    if (btnLoad) {
-      btnLoad.onclick = function () {
-        var select = document.getElementById('supabase-layouts-select');
-        if (!select || !select.value) {
-          showToast('Selecciona un plano para cargar.', 'warning');
-          return;
-        }
-        _loadLayoutFromSupabase(select.value);
-      };
-    }
-  }
-
-  function _testSupabaseConnection(url, key, callback) {
-    if (typeof supabase === 'undefined') {
-      callback(false, 'SDK de Supabase no cargado');
-      return;
-    }
-    try {
-      var client = supabase.createClient(url, key);
-      client.from('venue_layouts').select('name').limit(1).then(function (res) {
-        if (res.error) {
-          if (res.error.code === '42P01') {
-            callback(true, 'successful but table venue_layouts missing');
-          } else {
-            callback(false, res.error.message);
-          }
-        } else {
-          callback(true);
-        }
-      }).catch(function (err) {
-        callback(false, err.message || err);
-      });
-    } catch (e) {
-      callback(false, e.message || e);
-    }
-  }
-
-  function _fetchSupabaseLayouts() {
-    if (!_supabase) return;
-    _supabase.from('venue_layouts').select('name').order('name').then(function (res) {
-      var select = document.getElementById('supabase-layouts-select');
-      if (!select) return;
-      
-      select.innerHTML = '<option value="">Selecciona un plano...</option>';
-      
-      if (res.error) {
-        console.warn('[Supabase] Error listing layouts:', res.error);
-        if (res.error.code === '42P01') {
-          showToast('Aviso: la tabla venue_layouts no existe en tu proyecto.', 'warning');
-        }
-        return;
-      }
-      
-      if (res.data) {
-        res.data.forEach(function (row) {
-          var opt = document.createElement('option');
-          opt.value = row.name;
-          opt.textContent = row.name;
-          select.appendChild(opt);
-        });
-      }
-    }).catch(function (err) {
-      console.warn('[Supabase] Catch listing layouts:', err);
-    });
-  }
-
-  function _saveLayoutToSupabase(name) {
-    if (!_supabase) return;
-    var payload = {
-      name: name,
-      terrain: AppState.terrain,
-      elements: AppState.elements,
-      layers: AppState.layers,
-      updated_at: new Date().toISOString()
-    };
-    showToast('Guardando en Supabase...', 'info');
-    _supabase.from('venue_layouts').upsert(payload, { onConflict: 'name' }).then(function (res) {
-      if (res.error) {
-        showToast('Error al guardar en Supabase: ' + res.error.message, 'error');
-      } else {
-        showToast('Plano "' + name + '" guardado en Supabase.', 'success');
-        _fetchSupabaseLayouts();
-      }
-    }).catch(function (err) {
-      showToast('Error al guardar: ' + (err.message || err), 'error');
-    });
-  }
-
-  function _loadLayoutFromSupabase(name) {
-    if (!_supabase) return;
-    showToast('Cargando desde Supabase...', 'info');
-    _supabase.from('venue_layouts').select('*').eq('name', name).maybeSingle().then(function (res) {
-      if (res.error) {
-        showToast('Error al cargar: ' + res.error.message, 'error');
-        return;
-      }
-      if (!res.data) {
-        showToast('No se encontró el plano.', 'error');
-        return;
-      }
-      var data = res.data;
-      saveHistory();
-      if (data.elements) AppState.elements = data.elements;
-      if (data.terrain) AppState.terrain = data.terrain;
-      if (data.layers) Object.assign(AppState.layers, data.layers);
-      
-      var wEl = document.getElementById('terrain-width');
-      var hEl = document.getElementById('terrain-height');
-      if (wEl) wEl.value = AppState.terrain.w;
-      if (hEl) hEl.value = AppState.terrain.h;
-      
-      if (window.Editor2D) {
-        window.Editor2D.setTerrain(AppState.terrain.w, AppState.terrain.h);
-      }
-      _refresh();
-      updateCounters();
-      
-      var cats = ['estructuras', 'accesos', 'mobiliario', 'entretenimiento', 'decoracion', 'proveedores'];
-      cats.forEach(function (cat) {
-        var cb = document.getElementById('layer-toggle-' + cat);
-        if (cb) cb.checked = !!AppState.layers[cat];
-      });
-      
-      showToast('Plano "' + name + '" cargado exitosamente.', 'success');
-    }).catch(function (err) {
-      showToast('Error de carga: ' + (err.message || err), 'error');
-    });
-  }
 
   // ══════════════════════════════════════════════════════════
   // SAVE / LOAD / EXPORT
@@ -1874,12 +1621,9 @@
       _saveLayoutToLocalServer(name, payload);
     }
 
-    // 3. Save in Supabase cloud if connected
-    if (_supabase) {
-      _saveLayoutToSupabase(name);
-    } else if (!isLocalhost) {
-      // If not running locally and not connected to Supabase, just say saved in browser
-        showToast('Guardado en la memoria de este navegador.', 'success');
+    // 3. Save in browser storage toast if not running locally
+    if (!isLocalhost) {
+      showToast('Guardado en la memoria de este navegador.', 'success');
     }
   }
 
@@ -2286,7 +2030,7 @@
     html += '  </div>\n';
     html += '  <div style="display: flex; align-items: center; gap: 15px;">\n';
     html += '    <div style="display: flex; flex-direction: column; align-items: center; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 6px; background: #fff;">\n';
-    html += '      <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https://5410m0n0c001.github.io/maquetador-/" style="width: 50px; height: 50px; display: block;" alt="Ver en 3D" />\n';
+    html += '      <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https://5410m0n0c001.github.io/salon-manzanares/" style="width: 50px; height: 50px; display: block;" alt="Ver en 3D" />\n';
     html += '      <span style="font-size: 8px; color: #475569; font-weight: 700; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.5px;">Ver en 3D 📱</span>\n';
     html += '    </div>\n';
     html += '    <div class="doc-title">\n';
@@ -3105,9 +2849,7 @@
     _wireImportSidebar();
     _wireKeyboard();
 
-    // Init Supabase Connection
-    _initSupabase();
-    _wireSupabaseUI();
+
 
     // Local layouts
     _fetchLocalLayouts();

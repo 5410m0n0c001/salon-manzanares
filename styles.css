@@ -1204,16 +1204,6 @@ button, input, select, textarea {
   }
 }
 
-/* Details and Summary styling */
-.supabase-details[open] summary {
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-}
-
-.supabase-details summary::-webkit-details-marker {
-  display: none;
-}
 
 /* Utility Hidden */
 .hidden {
